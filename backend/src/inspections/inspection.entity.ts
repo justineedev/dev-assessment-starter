@@ -32,8 +32,6 @@ export class Inspection {
   @Column({ type: "enum", enum: InspectionStatus, default: InspectionStatus.YetToStart })
   status: InspectionStatus;
 
-  // --- Ownership / assignment ---
-
   @Column()
   createdById: number;
 
@@ -48,8 +46,6 @@ export class Inspection {
   @ManyToOne(() => User, { nullable: true, onDelete: "SET NULL" })
   @JoinColumn({ name: "assignedInspectorId" })
   assignedInspector: User | null;
-
-  // --- Completion data (null until completed) ---
 
   @Column({ type: "int", nullable: true })
   locationId: number | null;
@@ -73,8 +69,6 @@ export class Inspection {
 
   @Column({ type: "datetime", nullable: true })
   completedAt: Date | null;
-
-  // --- Audit ---
 
   @CreateDateColumn()
   createdAt: Date;

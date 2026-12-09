@@ -4,6 +4,7 @@ import {
   assignInspection,
   completeInspection,
   createInspection,
+  getInspection,
   getInspections,
   getInspectors,
   Inspection,
@@ -28,11 +29,13 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
   const [createError, setCreateError] = useState("");
   const [assignError, setAssignError] = useState("");
   const [completeError, setCompleteError] = useState("");
+  const [viewError, setViewError] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [viewing, setViewing] = useState(false);
 
   const [openModal, setOpenModal] = useState(false);
   const [selectedInspection, setSelectedInspection] =
@@ -41,6 +44,8 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
 
   const [openCompleteModal, setOpenCompleteModal] = useState(false);
   const [completeForm, setCompleteForm] = useState(emptyCompleteForm);
+
+  const [openViewModal, setOpenViewModal] = useState(false);
 
   const isManager = user.role === "Manager";
 
@@ -55,13 +60,12 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
 
   useEffect(() => {
     load();
+    getLocations()
+      .then(setLocations)
+      .catch((e) => setLoadError(e.message));
     if (isManager)
       getInspectors()
         .then(setInspectors)
-        .catch((e) => setLoadError(e.message));
-    else
-      getLocations()
-        .then(setLocations)
         .catch((e) => setLoadError(e.message));
   }, []);
 
@@ -136,10 +140,33 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
     }
   }
 
-  const inspectorName = (i: Inspection) =>
-    i.assignedInspector?.name ??
-    inspectors.find((u) => u.id === i.assignedInspectorId)?.name ??
-    "—";
+  async function openInspectionView(inspection: Inspection) {
+    setSelectedInspection(inspection);
+    setViewError("");
+    setOpenViewModal(true);
+    setViewing(true);
+    try {
+      setSelectedInspection(await getInspection(inspection.id));
+    } catch (e) {
+      setViewError((e as Error).message);
+    } finally {
+      setViewing(false);
+    }
+  }
+
+  const inspectorName = (i: Inspection) => {
+    if (!i.assignedInspectorId) return "—";
+    if (!isManager) return user.name; // Inspectors only ever see their own
+    return inspectors.find((u) => u.id === i.assignedInspectorId)?.name ?? "—";
+  };
+
+  const locationName = (i: Inspection) =>
+    locations.find((l) => l.id === i.locationId)?.name ?? "—";
+
+  const formatDate = (value: string | null) =>
+    value ? new Date(value).toLocaleString() : "—";
+
+  const columnCount = isManager ? 7 : 6;
 
   return (
     <>
@@ -161,11 +188,14 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
         >
           <input
             className="form-control"
-            placeholder="Inspection title"
+            placeholder="Inspection title *"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
-          <button className="btn btn-primary text-nowrap" disabled={creating}>
+          <button
+            className="btn btn-primary text-nowrap"
+            disabled={creating || !title.trim()}
+          >
             {creating ? "Creating..." : "Create"}
           </button>
         </form>
@@ -182,6 +212,8 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
               <th>Title</th>
               <th>Status</th>
               {isManager && <th>Inspector</th>}
+              <th>Location</th>
+              <th>Result</th>
               <th />
             </tr>
           </thead>
@@ -194,7 +226,27 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
                   <td>{i.title}</td>
                   <td>{i.status}</td>
                   {isManager && <td>{inspectorName(i)}</td>}
-                  <td className="text-end">
+                  <td>{locationName(i)}</td>
+                  <td>
+                    <span
+                      className={
+                        i.result === "Pass"
+                          ? "text-success"
+                          : i.result === "Fail"
+                            ? "text-danger"
+                            : ""
+                      }
+                    >
+                      {i.result ?? "—"}
+                    </span>
+                  </td>
+                  <td className="text-end text-nowrap">
+                    <button
+                      className="btn btn-sm btn-outline-secondary me-2"
+                      onClick={() => openInspectionView(i)}
+                    >
+                      View
+                    </button>
                     {isManager && (
                       <button
                         className="btn btn-sm btn-outline-primary"
@@ -221,7 +273,7 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
 
             {loading && inspections.length === 0 && (
               <tr>
-                <td colSpan={5} className="text-muted text-center">
+                <td colSpan={columnCount} className="text-muted text-center">
                   <span className="spinner-border spinner-border-sm me-2" />
                   Loading...
                 </td>
@@ -230,10 +282,7 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
 
             {!loading && inspections.length === 0 && (
               <tr>
-                <td
-                  colSpan={isManager ? 5 : 4}
-                  className="text-muted text-center"
-                >
+                <td colSpan={columnCount} className="text-muted text-center">
                   No inspections
                 </td>
               </tr>
@@ -261,7 +310,7 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
                   {assignError && (
                     <div className="alert alert-danger py-2">{assignError}</div>
                   )}
-                  <label className="form-label">Inspector</label>
+                  <label className="form-label">Inspector <span className="text-danger">*</span></label>
                   <select
                     className="form-select"
                     value={inspectorId}
@@ -321,7 +370,7 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
                     </div>
                   )}
 
-                  <label className="form-label">Location</label>
+                  <label className="form-label">Location <span className="text-danger">*</span></label>
                   <select
                     className="form-select mb-3"
                     required
@@ -345,13 +394,15 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
 
                   <div className="row">
                     <div className="col">
-                      <label className="form-label">Start date and time</label>
+                      <label className="form-label">Start date and time <span className="text-danger">*</span></label>
                       <input
                         type="datetime-local"
                         className="form-control mb-3"
                         required
                         // local "now" (datetime-local doesn't use UTC)
-                        max={new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+                        max={new Date(
+                          Date.now() - new Date().getTimezoneOffset() * 60000,
+                        )
                           .toISOString()
                           .slice(0, 16)}
                         value={completeForm.startedAt}
@@ -364,7 +415,7 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
                       />
                     </div>
                     <div className="col">
-                      <label className="form-label">Duration (minutes)</label>
+                      <label className="form-label">Duration (minutes) <span className="text-danger">*</span></label>
                       <input
                         type="number"
                         className="form-control mb-3"
@@ -385,7 +436,7 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
                     </div>
                   </div>
 
-                  <label className="form-label d-block">Result</label>
+                  <label className="form-label d-block">Result <span className="text-danger">*</span></label>
                   <div className="mb-3">
                     {(["Pass", "Fail"] as const).map((r) => (
                       <div className="form-check form-check-inline" key={r}>
@@ -410,7 +461,7 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
                     ))}
                   </div>
 
-                  <label className="form-label">Comments</label>
+                  <label className="form-label">Comments <span className="text-danger">*</span></label>
                   <textarea
                     className="form-control"
                     rows={3}
@@ -438,6 +489,98 @@ export function InspectionsPage({ user }: { user: AuthUser }) {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+          <div className="modal-backdrop show" />
+        </>
+      )}
+
+      {openViewModal && selectedInspection && (
+        <>
+          <div className="modal d-block" tabIndex={-1}>
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content">
+                <div className="modal-header">
+                  <h5 className="modal-title">
+                    Inspection #{selectedInspection.id}
+                  </h5>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    onClick={() => setOpenViewModal(false)}
+                  />
+                </div>
+                <div className="modal-body">
+                  {viewError && (
+                    <div className="alert alert-danger py-2">{viewError}</div>
+                  )}
+                  {viewing ? (
+                    <div className="text-muted text-center">
+                      <span className="spinner-border spinner-border-sm me-2" />
+                      Loading...
+                    </div>
+                  ) : (
+                    !viewError && (
+                      <dl className="row mb-0">
+                        <dt className="col-4">Title</dt>
+                        <dd className="col-8">{selectedInspection.title}</dd>
+
+                        <dt className="col-4">Status</dt>
+                        <dd className="col-8">{selectedInspection.status}</dd>
+
+                        <dt className="col-4">Inspector</dt>
+                        <dd className="col-8">
+                          {inspectorName(selectedInspection)}
+                        </dd>
+
+                        <dt className="col-4">Location</dt>
+                        <dd className="col-8">
+                          {locationName(selectedInspection)}
+                        </dd>
+
+                        <dt className="col-4">Started</dt>
+                        <dd className="col-8">
+                          {formatDate(selectedInspection.startedAt)}
+                        </dd>
+
+                        <dt className="col-4">Duration</dt>
+                        <dd className="col-8">
+                          {selectedInspection.durationMinutes
+                            ? `${selectedInspection.durationMinutes} minutes`
+                            : "—"}
+                        </dd>
+
+                        <dt className="col-4">Result</dt>
+                        <dd className="col-8">
+                          {selectedInspection.result ?? "—"}
+                        </dd>
+
+                        <dt className="col-4">Comments</dt>
+                        <dd
+                          className="col-8"
+                          style={{ whiteSpace: "pre-wrap" }}
+                        >
+                          {selectedInspection.comments ?? "—"}
+                        </dd>
+
+                        <dt className="col-4">Completed</dt>
+                        <dd className="col-8 mb-0">
+                          {formatDate(selectedInspection.completedAt)}
+                        </dd>
+                      </dl>
+                    )
+                  )}
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setOpenViewModal(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <div className="modal-backdrop show" />

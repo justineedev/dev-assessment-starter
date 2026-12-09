@@ -26,6 +26,8 @@ export type CompleteInspectionInput = {
 
 export const getInspections = () => api<Inspection[]>("/inspections");
 
+export const getInspection = (id: number) => api<Inspection>(`/inspections/${id}`);
+
 export const createInspection = (title: string) =>
   api<Inspection>("/inspections", { method: "POST", body: JSON.stringify({ title }) });
 

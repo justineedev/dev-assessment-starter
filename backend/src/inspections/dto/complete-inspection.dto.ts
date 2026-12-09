@@ -11,7 +11,6 @@ import {
 import { InspectionResult } from "../inspection.entity";
 
 export class CompleteInspectionDto {
-  // Untrusted: verify in the service that this location exists.
   @IsInt()
   @IsPositive()
   locationId: number;

@@ -33,7 +33,7 @@ export class InspectionsController {
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.inspections.findOne(id);
+    return this.inspections.findOne(id, user);
   }
 
   @Post()

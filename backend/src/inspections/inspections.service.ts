@@ -10,8 +10,8 @@ import { Inspection, InspectionStatus } from "./inspection.entity";
 import { CreateInspectionDto } from "./dto/create-inspection.dto";
 import { AssignInspectionDto } from "./dto/assign-inspection.dto";
 import { CompleteInspectionDto } from "./dto/complete-inspection.dto";
-import { User, UserRole } from "src/users/user.entity";
-import { Location } from "src/locations/location.entity";
+import { User, UserRole } from "../users/user.entity";
+import { Location } from "../locations/location.entity";
 
 @Injectable()
 export class InspectionsService {
@@ -24,13 +24,27 @@ export class InspectionsService {
   async findAll(user: AuthUser) {
     const isManager = user?.role === UserRole.Manager;
     const where = isManager ? {} : { assignedInspectorId: user?.id };
-    const result = await this.inspections.find({ where });
+    const result = await this.inspections.find({
+      where,
+      order: { createdAt: "DESC" },
+    });
 
     return result;
   }
 
-  findOne(id: number) {
-    return this.inspections.findOneBy({ id });
+  async findOne(id: number, user: AuthUser) {
+    const foundInspection = await this.inspections.findOneBy({ id });
+    // Inspectors may only view their own; 404 so other inspections' existence isn't revealed
+    if (
+      !foundInspection ||
+      (user.role === UserRole.Inspector &&
+        foundInspection.assignedInspectorId !== user.id)
+    ) {
+      throw new NotFoundException(
+        "Inspection with the provided id is not found",
+      );
+    }
+    return foundInspection;
   }
 
   async create(dto: CreateInspectionDto, user: AuthUser) {
