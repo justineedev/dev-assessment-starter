@@ -11,16 +11,22 @@ import { CreateInspectionDto } from "./dto/create-inspection.dto";
 import { AssignInspectionDto } from "./dto/assign-inspection.dto";
 import { CompleteInspectionDto } from "./dto/complete-inspection.dto";
 import { User, UserRole } from "src/users/user.entity";
+import { Location } from "src/locations/location.entity";
 
 @Injectable()
 export class InspectionsService {
   constructor(
     @InjectRepository(Inspection) private inspections: Repository<Inspection>,
     @InjectRepository(User) private users: Repository<User>,
+    @InjectRepository(Location) private locations: Repository<Location>,
   ) {}
 
-  findAll() {
-    return this.inspections.find();
+  async findAll(user: AuthUser) {
+    const isManager = user?.role === UserRole.Manager;
+    const where = isManager ? {} : { assignedInspectorId: user?.id };
+    const result = await this.inspections.find({ where });
+
+    return result;
   }
 
   findOne(id: number) {
@@ -61,11 +67,36 @@ export class InspectionsService {
     return this.inspections.save(foundInspection);
   }
 
-  async complete(id: number, dto: CompleteInspectionDto) {
+  async complete(id: number, dto: CompleteInspectionDto, user: AuthUser) {
     const foundInspection = await this.inspections.findOneBy({ id });
-
-    if (!foundInspection) {
-      throw new Error("Inspection with the provided id is not found");
+    if (!foundInspection || foundInspection.assignedInspectorId !== user.id) {
+      throw new NotFoundException(
+        "Inspection with the provided id is not found",
+      );
     }
+    if (foundInspection.status !== InspectionStatus.YetToStart) {
+      throw new BadRequestException("This inspection is already completed");
+    }
+
+    const startedAt = new Date(dto.startedAt);
+    if (startedAt.getTime() > Date.now()) {
+      throw new BadRequestException("Start date and time cannot be in the future");
+    }
+
+    const location = await this.locations.findOneBy({ id: dto.locationId });
+    if (!location) {
+      throw new BadRequestException(
+        "Location with the provided id is not found",
+      );
+    }
+
+    foundInspection.status = InspectionStatus.Completed;
+    foundInspection.locationId = dto.locationId;
+    foundInspection.startedAt = startedAt;
+    foundInspection.durationMinutes = dto.durationMinutes;
+    foundInspection.result = dto.result;
+    foundInspection.comments = dto.comments;
+    foundInspection.completedAt = new Date();
+    return this.inspections.save(foundInspection);
   }
 }

@@ -1,5 +1,14 @@
-import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsPositive, IsString, Max, MaxLength } from 'class-validator';
-import { InspectionResult } from '../inspection.entity';
+import {
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsPositive,
+  IsString,
+  MaxLength,
+  Min,
+} from "class-validator";
+import { InspectionResult } from "../inspection.entity";
 
 export class CompleteInspectionDto {
   // Untrusted: verify in the service that this location exists.
@@ -11,10 +20,9 @@ export class CompleteInspectionDto {
   @IsDateString()
   startedAt: string;
 
-  // Minutes. Upper bound of 24h is a sanity check; adjust as needed.
   @IsInt()
   @IsPositive()
-  @Max(1440)
+  @Min(1)
   durationMinutes: number;
 
   @IsEnum(InspectionResult)

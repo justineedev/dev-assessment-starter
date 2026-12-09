@@ -25,7 +25,7 @@ export class InspectionsController {
 
   @Get()
   findAll(@CurrentUser() user: AuthUser) {
-    return this.inspections.findAll();
+    return this.inspections.findAll(user);
   }
 
   @Get(":id")
@@ -58,6 +58,6 @@ export class InspectionsController {
     @Body() dto: CompleteInspectionDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.inspections.complete(id, dto);
+    return this.inspections.complete(id, dto, user);
   }
 }
